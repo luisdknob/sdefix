@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Measure sFlow UDP payload and process resources in isolated pilot trials."""
 import argparse
@@ -63,17 +63,17 @@ def main():
     mongo = MongoClient('mongodb://127.0.0.1:27017')
     db = mongo.sdefix
     mongod = int(mongo.admin.command('serverStatus')['pid'])
-    if 'samples' in db.collection_names():
+    if 'samples' in db.list_collection_names():
         db.samples.drop_indexes()
 
-    lab.start_ryu(outdir)
+    lab.start_controller(outdir)
     net = Mininet(topo=IXPTopo('small-ixp', args.hosts_per_edge),
                   switch=OVSSwitch, controller=RemoteController)
     atexit.register(net.stop)
     net.start()
     time.sleep(12)
-    sources = sorted(h for h in net.hosts if h.name.startswith('h101'))
-    receivers = sorted(h for h in net.hosts if h.name.startswith('h104'))
+    sources = sorted((h for h in net.hosts if h.name.startswith('h101')), key=lambda h: h.name)
+    receivers = sorted((h for h in net.hosts if h.name.startswith('h104')), key=lambda h: h.name)
     pairs = list(zip(sources, receivers))
     rules = [{'dstIP': h.IP(), 'sampleType': 'FLOWSAMPLE', 'UDPDstPort': '5001'}
              for h in receivers]
@@ -126,14 +126,14 @@ def main():
             tick(db, strict=True)
             # Each trial starts with empty sample collections.
             for collection in ('samples', 'sflowpackets', 'rules'):
-                db[collection].remove({})
-            db.rules.insert([dict(rule) for rule in rules[:size]])
+                db[collection].delete_many({})
+            db.rules.insert_many([dict(rule) for rule in rules[:size]])
             traffic = run(net, pairs, duration=args.query_secs + 20,
                           n_mice=9, outdir=outdir)
             time.sleep(3)
             args.bw, args.dur, args.sampling = 0.5, 0.0, rate
-            sflowtool, = map(int, subprocess.check_output(
-                ['pgrep', '-P', str(collector.pid), '-x', 'sflowtool']).split())
+            sflowtool, = list(map(int, subprocess.check_output(
+                ['pgrep', '-P', str(collector.pid), '-x', 'sflowtool']).split()))
             pids = [mongod, collector.pid, sflowtool, os.getpid()]
             cpu, rss = process_totals(pids)
             previous, peak_cpu, peak_rss = time.time(), 0.0, rss
@@ -154,7 +154,7 @@ def main():
                 previous, cpu = now, next_cpu
             if not traffic.running():
                 raise RuntimeError('Traffic ended during resource measurements')
-            count = db.samples.count()
+            count = db.samples.count_documents({})
             dbmb = db.command('dbstats')['dataSize'] / 1e6
             wait(traffic)
             if not count:

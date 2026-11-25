@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Measure sFlow-only and 2-step on the same captured samples and rules."""
 import argparse
@@ -24,7 +24,7 @@ def measure(db, start, end, ports, flows, two_step):
     begin = time.time()
     sampled = {}
     for rule in identifier.load_rules(db):
-        rows = db.samples.aggregate(identifier.sample_pipeline(rule, start, end))['result']
+        rows = list(db.samples.aggregate(identifier.sample_pipeline(rule, start, end)))
         for row in rows:
             fields = row['_id']
             pair = fields['srcIP'], fields['dstIP']
@@ -57,7 +57,7 @@ def main():
     outdir = lab.output_dir(args.outdir)
     setLogLevel('error')
     db = MongoClient('mongodb://127.0.0.1:27017').sdefix
-    ryu = lab.start_ryu(outdir)
+    ryu = lab.start_controller(outdir)
     net = Mininet(topo=IXPTopo('small-ixp', args.hosts_per_edge, triangle=False),
                   switch=OVSSwitch, controller=RemoteController)
     atexit.register(net.stop)
@@ -80,7 +80,7 @@ def main():
             recovery = os.path.join(outdir, 'ryu-recovery-%d' % index)
             ryu = discover_topology(db, ryu, required, rate, recovery, 12)
             for name in ('samples', 'sflowpackets'):
-                db[name].remove({})
+                db[name].delete_many({})
             capture = os.path.join(outdir, 'sampling-%d' % rate)
             os.mkdir(capture)
             collector = lab.start_collector(capture)
@@ -99,16 +99,16 @@ def main():
             missing = missing_path_links(db.link.find(), required)
             if missing:
                 raise RuntimeError('1/%d: topology changed during capture' % rate)
-            count = db.samples.find({'ts': {'$gte': start, '$lt': end}}).count()
+            count = db.samples.count_documents({'ts': {'$gte': start, '$lt': end}})
             if not count:
                 raise RuntimeError('1/%d: no samples in measurement window' % rate)
             windows.append(dict(rate=rate, start=start, end=end, samples=count))
             db.samples.drop_indexes()
-            db.samples.ensure_index([('dstIP', 1), ('UDPDstPort', 1)])
+            db.samples.create_index([('dstIP', 1), ('UDPDstPort', 1)])
             sizes = (1, 2, 4, 8, 16, 32, 64, 128) if rate == 128 else (128,)
             for size in sizes:
-                db.rules.remove({})
-                db.rules.insert([dict(rule) for rule in rules[:size]])
+                db.rules.delete_many({})
+                db.rules.insert_many([dict(rule) for rule in rules[:size]])
                 for rep in range(1, args.reps + 1):
                     order = ('sflow', 'two_step') if rep % 2 else ('two_step', 'sflow')
                     times, records = {}, {}
@@ -119,13 +119,13 @@ def main():
                     if set(sampled) != set(paths):
                         raise RuntimeError('Candidate sets differed on a fixed snapshot')
                     sflow = sum(set(expected[pair]).issubset(switches)
-                                for pair, switches in sampled.items())
-                    two_step = sum(expected[pair] == path for pair, path in paths.items())
+                                for pair, switches in list(sampled.items()))
+                    two_step = sum(expected[pair] == path for pair, path in list(paths.items()))
                     raw.write('%d;%d;%d;%s;%.9f;%.9f;%d;%d;%d\n' %
                               (rate, size, rep, order[0], times['sflow'], times['two_step'],
                                sflow, two_step, len(sampled)))
                 raw.flush()
-            print '1/%d: %d fixed samples, %d rule counts' % (rate, count, len(sizes))
+            print('1/%d: %d fixed samples, %d rule counts' % (rate, count, len(sizes)))
 
     with open(os.path.join(outdir, 'e1a-methods-config.json'), 'w') as stream:
         json.dump(dict(vars(args), windows=windows, index=['dstIP', 'UDPDstPort'],

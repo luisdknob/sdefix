@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Measure snapshot loading, BAP computation and Ryu rule submission."""
 import argparse
@@ -35,7 +35,7 @@ def scaled_pairs(net):
         receivers = groups[edges[(i + 1) % len(edges)]][32:48]
         upper = groups[0x105 + i // 2]
         offset = 16 * (i % 2)
-        pairs.extend(zip(groups[edge][:32], receivers + upper[offset:offset + 16]))
+        pairs.extend(list(zip(groups[edge][:32], receivers + upper[offset:offset + 16])))
     return pairs
 
 
@@ -44,7 +44,7 @@ def confirm_rules(recommendations, cookie):
     expected = Counter(rule['dpid'] for rule in submitted)
     expected_forward = sum('tp_dst' in rule['match'] for rule in submitted)
     hit_forward = 0
-    for dpid, count in expected.items():
+    for dpid, count in list(expected.items()):
         rules = get('/stats/flow/%d' % dpid)[str(dpid)]
         installed = [rule for rule in rules if int(rule['cookie']) == cookie]
         if len(installed) != count:
@@ -83,7 +83,7 @@ def main():
     setLogLevel('error')
     db = MongoClient('mongodb://127.0.0.1:27017').sdefix
 
-    lab.start_ryu(outdir)
+    lab.start_controller(outdir)
     preset = 'iscc' if args.paper_scale else 'small-ixp'
     net = Mininet(topo=IXPTopo(preset, args.hosts_per_edge),
                   switch=OVSSwitch, controller=RemoteController)
@@ -100,8 +100,8 @@ def main():
         baseline = lab.observed_paths(db, pairs)
     else:
         tick(db, strict=True)
-        srcs = sorted(h for h in net.hosts if h.name.startswith('h101'))
-        dsts = sorted(h for h in net.hosts if h.name.startswith('h104'))
+        srcs = sorted((h for h in net.hosts if h.name.startswith('h101')), key=lambda h: h.name)
+        dsts = sorted((h for h in net.hosts if h.name.startswith('h104')), key=lambda h: h.name)
         pairs = list(zip(srcs, dsts))
         # Fixed synthetic snapshot for the timing microbenchmark.
         baseline = {(src.IP(), dst.IP()): [0x101, 0x201, 0x202, 0x104] for src, dst in pairs}
@@ -110,7 +110,7 @@ def main():
         flow = lab.host_flow(src, dst)
         flow['path'] = baseline[(src.IP(), dst.IP())]
         flows.append(flow)
-    snapshot = db.snapshot.insert({'ts': datetime.datetime.utcnow(), 'flows': flows})
+    snapshot = db.snapshot.insert_one({'ts': datetime.datetime.utcnow(), 'flows': flows}).inserted_id
     phases = ('snapshot_load', 'template_execution', 'rules_installation')
     rows = []
     confirm = args.confirm or args.paper_scale

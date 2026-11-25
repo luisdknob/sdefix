@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # topology.py — simplified AMS-IX Mininet topologies for the SDEFIX
 # reproduction. See DECISIONS.md for the topology presets.
@@ -28,7 +28,7 @@ class IXPTopo(Topo):
     def build(self):
         cores = self.CORE
         for c in cores:
-            self.addSwitch('s%s' % c, dpid=self.dpid(c))
+            self.addSwitch('s%s' % c, dpid=self.dpid(c), protocols='OpenFlow10')
         self.addLink('s201', 's202')
         if self.triangle:
             self.addLink('s201', 's203')
@@ -53,7 +53,7 @@ class IXPTopo(Topo):
             edges = [(name, [uplinks[i % len(uplinks)]])
                      for i, (name, uplinks) in enumerate(edges)]
         for ename, cores_link in edges:
-            self.addSwitch('s%s' % ename, dpid=self.dpid(ename))
+            self.addSwitch('s%s' % ename, dpid=self.dpid(ename), protocols='OpenFlow10')
             for c in cores_link:
                 self.addLink('s%s' % ename, c)
             for i in range(1, self.hosts_per_edge + 1):
@@ -77,10 +77,8 @@ def configure_sflow(net, sampling=128, polling=10, target='127.0.0.1:6343'):
 
 
 def restart_sampling(net, sampling):
-    """Replace the bridge rows and restart OVS to apply the sampling rate."""
+    """Replace the sFlow rows so the running Open vSwitch applies the new rate."""
     configure_sflow(net, sampling)
-    subprocess.check_call(['/usr/share/openvswitch/scripts/ovs-ctl',
-                           '--system-id=random', 'restart'])
 
 
 def main():
@@ -88,7 +86,7 @@ def main():
     hpe = int(sys.argv[2]) if len(sys.argv) > 2 else 2
     topo = IXPTopo(preset, hpe)
     import json
-    print json.dumps(topo.nodes(), indent=0)
+    print(json.dumps(topo.nodes(), indent=0))
 
 
 if __name__ == '__main__':

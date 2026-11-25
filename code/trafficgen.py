@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Paired iperf 2 UDP senders and receivers for the SDEFIX pilots."""
 import atexit
@@ -94,7 +94,7 @@ def run(net, pairs, duration=60, elephant_mbps=10, mouse_lo=0.5,
             raise RuntimeError('iperf receivers unavailable; see %s' % traffic.directory)
         for src, ip, port, rate, log in pending:
             traffic.clients.append(traffic.spawn(src,
-                ['iperf', '-u', '-c', ip, '-p', str(port), '-b', '%sM' % rate,
+                ['iperf', '-u', '-c', ip, '-p', str(port), '-b', str(round(rate * 1e6)),
                  '-t', str(duration), '-y', 'C'], log))
             if port == 5001 + n_mice:
                 time.sleep(stagger)

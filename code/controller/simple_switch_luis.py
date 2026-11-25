@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
 # Recovered Ryu learning switch with the initialization guard below.
-# The evidence copy is preserved in archive/recovered-controller.zip.
+# The parent SDEFIX release preserves the recovered source.
 # App Ryu dos experimentos NOMS/ISCC: learning switch OF 1.0 + flood restrito
 # a arvore geradora minima (nx.minimum_spanning_tree) — o "default routing".
-# Rodar com: ryu-manager --observe-links simple_switch_luis.py
+# Rodar com: os_ken-manager --observe-links simple_switch_luis.py
 # The runtime copy initializes the spanning tree before topology discovery.
 # ---------------------------------------------------------------------------
 # Copyright (C) 2011 Nippon Telegraph and Telephone Corporation.
@@ -27,24 +27,24 @@ An OpenFlow 1.0 L2 learning switch implementation.
 """
 
 
-from ryu.base import app_manager
-from ryu.controller import ofp_event
-from ryu.controller.handler import MAIN_DISPATCHER, CONFIG_DISPATCHER, HANDSHAKE_DISPATCHER
-from ryu.controller.handler import set_ev_cls
-from ryu.ofproto import ofproto_v1_0
-from ryu.lib.mac import haddr_to_bin
-from ryu.lib.packet import packet
-from ryu.lib.packet import ethernet, ipv4, arp
-from ryu.lib.packet import ether_types
-from ryu.topology import event, switches, api
+from os_ken.base import app_manager
+from os_ken.controller import ofp_event
+from os_ken.controller.handler import MAIN_DISPATCHER, CONFIG_DISPATCHER, HANDSHAKE_DISPATCHER
+from os_ken.controller.handler import set_ev_cls
+from os_ken.ofproto import ofproto_v1_0
+from os_ken.lib.mac import haddr_to_bin
+from os_ken.lib.packet import packet
+from os_ken.lib.packet import ethernet, ipv4, arp
+from os_ken.lib.packet import ether_types
+from os_ken.topology import event, switches, api
 import networkx as nx
 
-class SimpleSwitch(app_manager.RyuApp):
+class SimpleSwitch(app_manager.OSKenApp):
     OFP_VERSIONS = [ofproto_v1_0.OFP_VERSION]
 
     def __init__(self, *args, **kwargs):
         super(SimpleSwitch, self).__init__(*args, **kwargs)
-	self.topo = nx.Graph()
+        self.topo = nx.Graph()
         self.mac_to_port = {}
         # RECONSTRUCTION PATCH: initialize self.T up front. The
         # original creates self.T only on the first EventLinkAdd, so any
@@ -59,7 +59,7 @@ class SimpleSwitch(app_manager.RyuApp):
 
         match = datapath.ofproto_parser.OFPMatch(
             in_port=in_port, dl_dst=haddr_to_bin(dst))
-	#print(match)
+        #print(match)
 
         mod = datapath.ofproto_parser.OFPFlowMod(
             datapath=datapath, match=match, cookie=0,
@@ -93,10 +93,10 @@ class SimpleSwitch(app_manager.RyuApp):
 
         if dst in self.mac_to_port[dpid]:
             out_port = self.mac_to_port[dpid][dst]
-       	    actions = [datapath.ofproto_parser.OFPActionOutput(out_port)]
-	else:
-	    out_port = None
-	
+            actions = [datapath.ofproto_parser.OFPActionOutput(out_port)]
+        else:
+            out_port = None
+
         # install a flow to avoid packet_in next time
         if out_port:
             self.add_flow(datapath, msg.in_port, dst, actions)
@@ -104,48 +104,48 @@ class SimpleSwitch(app_manager.RyuApp):
         self.flood(datapath, msg)
 
     def flood(self, datapath, msg):
-	
-	port_nos = []
-	temp = []
-	for relation in self.T.edges():
-		con = None
-		
-		if datapath.id == relation[0]:		
-			con = relation[1]
-		elif datapath.id == relation[1]:
-			con = relation[0]
 
-		if con:
-			for port in self.topo.node[datapath.id]['ports']:
-				if 'con' in port.keys():
-					if con == port['con']:		
-						if int(port['port_no'],16) != msg.in_port:
-							if not int(port['con']) in temp:
-								port_nos.append(int(port['port_no'],16))
-								temp.append(int(port['con']))
-								#print temp
-						else:
-							temp.append(port['con'])
-				else:
-					if int(port['port_no'],16) != msg.in_port:
-						port_nos.append(int(port['port_no'],16))
-	
-	actions = []
-	#print self.topo.node[datapath.id]['ports']
-	if port_nos:
-		#print "SERAO ACTIONS: {}".format(port_nos)
-		for port_no in port_nos:
-			actions.append(datapath.ofproto_parser.OFPActionOutput(port_no))
+        port_nos = []
+        temp = []
+        for relation in self.T.edges():
+                con = None
 
-	data = None
-	if msg.buffer_id == datapath.ofproto.OFP_NO_BUFFER:
-        	data = msg.data
-	
-	if actions:
-		out = datapath.ofproto_parser.OFPPacketOut(
-        	datapath=datapath, buffer_id=msg.buffer_id, in_port=msg.in_port,
-        	actions=actions, data=data)
-       		datapath.send_msg(out)
+                if datapath.id == relation[0]:
+                        con = relation[1]
+                elif datapath.id == relation[1]:
+                        con = relation[0]
+
+                if con:
+                        for port in self.topo.nodes[datapath.id]['ports']:
+                                if 'con' in list(port.keys()):
+                                        if con == port['con']:
+                                                if int(port['port_no'],16) != msg.in_port:
+                                                        if not int(port['con']) in temp:
+                                                                port_nos.append(int(port['port_no'],16))
+                                                                temp.append(int(port['con']))
+                                                                #print temp
+                                                else:
+                                                        temp.append(port['con'])
+                                else:
+                                        if int(port['port_no'],16) != msg.in_port:
+                                                port_nos.append(int(port['port_no'],16))
+
+        actions = []
+        #print self.topo.nodes[datapath.id]['ports']
+        if port_nos:
+                #print "SERAO ACTIONS: {}".format(port_nos)
+                for port_no in port_nos:
+                        actions.append(datapath.ofproto_parser.OFPActionOutput(port_no))
+
+        data = None
+        if msg.buffer_id == datapath.ofproto.OFP_NO_BUFFER:
+                data = msg.data
+
+        if actions:
+                out = datapath.ofproto_parser.OFPPacketOut(
+                datapath=datapath, buffer_id=msg.buffer_id, in_port=msg.in_port,
+                actions=actions, data=data)
+                datapath.send_msg(out)
 
     @set_ev_cls(ofp_event.EventOFPPortStatus, MAIN_DISPATCHER)
     def _port_status_handler(self, ev):
@@ -165,37 +165,37 @@ class SimpleSwitch(app_manager.RyuApp):
 
     @set_ev_cls(event.EventSwitchEnter)
     def _topo_switch_enter(self, ev):
-	switch = ev.switch.to_dict()
-	self.topo.add_node(int(switch['dpid'],16), ports=[])
-	for port in switch.get("ports"):
-                self.topo.node[int(switch.get("dpid"),16)]['ports'].append({"hw_addr": port.get("hw_addr"), "port_no":port.get("port_no")})
-	print("Adicionado Switch {}".format(switch['dpid'])) 
+        switch = ev.switch.to_dict()
+        self.topo.add_node(int(switch['dpid'],16), ports=[])
+        for port in switch.get("ports"):
+                self.topo.nodes[int(switch.get("dpid"),16)]['ports'].append({"hw_addr": port.get("hw_addr"), "port_no":port.get("port_no")})
+        print(("Adicionado Switch {}".format(switch['dpid'])))
 
     @set_ev_cls(event.EventSwitchLeave)
     def _topo_switch_leave(self, ev):
-	print("Switch Removido: {}".format(ev.switch.dp.id))
+        print(("Switch Removido: {}".format(ev.switch.dp.id)))
 
     @set_ev_cls(event.EventLinkAdd)
     def _topo_link_add(self, ev):
-	link = ev.link.to_dict()
- 		
-	src_pack = link.get("src")
+        link = ev.link.to_dict()
+
+        src_pack = link.get("src")
         dst_pack = link.get("dst")
-        
-	self.topo.add_edge(int(src_pack.get("dpid"), 16),int(dst_pack.get("dpid"), 16), weight=1)
-	
-	src_index = next(index for (index, d) in enumerate(self.topo.node[int(src_pack.get("dpid"), 16)]['ports']) if d["port_no"] == src_pack.get("port_no"))
 
-	self.topo.node[int(src_pack.get("dpid"), 16)]['ports'][src_index]["con"] = int(dst_pack.get("dpid"), 16)
-	
-	dst_index = next(index for (index, d) in enumerate(self.topo.node[int(dst_pack.get("dpid"), 16)]['ports']) if d["port_no"] == dst_pack.get("port_no"))
+        self.topo.add_edge(int(src_pack.get("dpid"), 16),int(dst_pack.get("dpid"), 16), weight=1)
 
-	self.topo.node[int(dst_pack.get("dpid"), 16)]['ports'][dst_index]["con"] = int(src_pack.get("dpid"), 16)
-	
-	print("Link entre {} e {} adicionado".format(ev.link.src.name, ev.link.dst.name))
-	
-	self.T = nx.minimum_spanning_tree(self.topo)
-		 
+        src_index = next(index for (index, d) in enumerate(self.topo.nodes[int(src_pack.get("dpid"), 16)]['ports']) if d["port_no"] == src_pack.get("port_no"))
+
+        self.topo.nodes[int(src_pack.get("dpid"), 16)]['ports'][src_index]["con"] = int(dst_pack.get("dpid"), 16)
+
+        dst_index = next(index for (index, d) in enumerate(self.topo.nodes[int(dst_pack.get("dpid"), 16)]['ports']) if d["port_no"] == dst_pack.get("port_no"))
+
+        self.topo.nodes[int(dst_pack.get("dpid"), 16)]['ports'][dst_index]["con"] = int(src_pack.get("dpid"), 16)
+
+        print(("Link entre {} e {} adicionado".format(ev.link.src.name, ev.link.dst.name)))
+
+        self.T = nx.minimum_spanning_tree(self.topo)
+
     @set_ev_cls(event.EventLinkDelete)
     def _topo_link_delete(self, ev):
-        print("Link entre {} e {} removido".format(ev.link.src.name, ev.link.dst.name))
+        print(("Link entre {} e {} removido".format(ev.link.src.name, ev.link.dst.name)))

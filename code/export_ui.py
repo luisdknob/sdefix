@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # export_ui.py — dumps topology and the latest snapshot to JSON for the
 # minimal UI (ui/index.html). Era system had a Django+D3 admin interface;
@@ -11,7 +11,8 @@ from pymongo import MongoClient
 
 
 def main():
-    outdir = sys.argv[1] if len(sys.argv) > 1 else '/opt/sdefix-repro/ui/data'
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    outdir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(root, 'ui', 'data')
     db = MongoClient('mongodb://127.0.0.1:27017').sdefix
 
     nodes = []
@@ -41,8 +42,8 @@ def main():
         json.dump({'nodes': nodes, 'links': links}, f, indent=1)
     with open(os.path.join(outdir, 'snapshot.json'), 'w') as f:
         json.dump({'flows': flows}, f, indent=1)
-    print 'exported %d nodes, %d links, %d elephant flows -> %s' % (
-        len(nodes), len(links), len(flows), outdir)
+    print('exported %d nodes, %d links, %d elephant flows -> %s' % (
+        len(nodes), len(links), len(flows), outdir))
 
 
 if __name__ == '__main__':

@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # recommend.py — SDEFIX recommendation system + BAP template (reimplementation).
 #
@@ -8,7 +8,7 @@ import argparse
 from bson.objectid import ObjectId
 import json
 import time
-import urllib2
+import urllib.request, urllib.error, urllib.parse
 
 from pymongo import MongoClient
 
@@ -37,7 +37,7 @@ def build_graph(db):
 
 
 def port_number(value):
-    return int(value, 16) if isinstance(value, basestring) else int(value)
+    return int(value, 16) if isinstance(value, str) else int(value)
 
 
 def bap_recommendation(g, flow, exclude=()):
@@ -82,17 +82,14 @@ def path_rules(path, g, flow, reverse=False):
 
 
 def install_rule(rule):
-    body = json.dumps(rule)
-    req = urllib2.Request(RYU + '/stats/flowentry/add', body,
+    body = json.dumps(rule).encode()
+    req = urllib.request.Request(RYU + '/stats/flowentry/add', body,
                           {'Content-Type': 'application/json'})
-    resp = urllib2.urlopen(req, timeout=5)
-    try:
-        out = resp.read()
-    finally:
-        resp.close()
-    if 'Success' not in out and out.strip():
-        raise RuntimeError('flowentry/add response: %s' % out)
-    return out
+    with urllib.request.urlopen(req, timeout=5) as response:
+        result = json.load(response)
+    if result.get('status') != 'submitted':
+        raise RuntimeError('flowentry/add response: %s' % result)
+    return result
 
 
 def run_bap(db, snapshot_id=None, exclude=(), dry_run=False, rule_cookie=None):
@@ -154,7 +151,7 @@ def main():
     except ValueError:
         p.error('invalid DPID in --exclude')
     res = run_bap(db, args.snapshot, exclude=exclude, dry_run=args.dry_run)
-    print json.dumps(res, indent=2, default=str)
+    print(json.dumps(res, indent=2, default=str))
 
 
 if __name__ == '__main__':

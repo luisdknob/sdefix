@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Compare complete paths from sFlow and 2-step on a fixed pilot topology."""
 import argparse
@@ -72,7 +72,7 @@ def coverage_fixture(net, distributed):
                 nx.shortest_path(graph, lab.host_attachment(src)[0],
                                  lab.host_attachment(dst)[0])
                 for src, dst in pairs}
-    hops = {frozenset(pair) for path in expected.values()
+    hops = {frozenset(pair) for path in list(expected.values())
             for pair in zip(path, path[1:])}
     required = {frozenset((a, b)) for a, b in physical
                 if frozenset((a[0], b[0])) in hops}
@@ -93,10 +93,10 @@ def discover_topology(db, ryu, required, rate, recovery, settling_secs):
     missing = missing_path_links(db.link.find(), required)
     if not missing:
         return ryu
-    print '1/%d: restarting Ryu because it did not discover %s' % (rate, ', '.join(missing))
+    print('1/%d: restarting Ryu because it did not discover %s' % (rate, ', '.join(missing)))
     lab.stop_process(ryu)
     os.mkdir(recovery)
-    ryu = lab.start_ryu(recovery)
+    ryu = lab.start_controller(recovery)
     time.sleep(settling_secs)
     tick(db, strict=True)
     missing = missing_path_links(db.link.find(), required)
@@ -134,7 +134,9 @@ def count_window(db, pairs, start, end, port_map, links, expected, details):
     query = identifier.sample_filter({'sampleType': 'FLOWSAMPLE',
                                       'UDPDstPort': '5001'}, start, end)
     observed = {}
+    sample_rates = set()
     for sample in db.samples.find(query):
+        sample_rates.add(int(sample['meanSkipCount']))
         pair = sample.get('srcIP'), sample.get('dstIP')
         dpid = port_map.get(str(sample.get('inputPort')))
         if pair in flows and dpid:
@@ -150,7 +152,7 @@ def count_window(db, pairs, start, end, port_map, links, expected, details):
         sflow += set(expected[pair]).issubset(switches)
         details.append(dict(source=pair[0], destination=pair[1],
                             expected=expected[pair], sampled=sorted(switches), two_step=path))
-    return two_step, sflow, len(observed)
+    return two_step, sflow, len(observed), sample_rates
 
 
 def main():
@@ -177,9 +179,9 @@ def main():
     setLogLevel('error')
     db = MongoClient('mongodb://127.0.0.1:27017').sdefix
     for collection in ('samples', 'sflowpackets', 'flowtable', 'switch', 'link'):
-        db[collection].remove({})
+        db[collection].delete_many({})
 
-    ryu = lab.start_ryu(outdir)
+    ryu = lab.start_controller(outdir)
     # A single physical source-to-destination path is independent ground truth.
     preset = 'noms-tree' if args.distributed else 'small-ixp'
     settling_secs = 30 if args.distributed else 12
@@ -197,7 +199,7 @@ def main():
                                    (host.name, error.strip()))
     net.start()
     pairs, expected, required_links = coverage_fixture(net, args.distributed)
-    expected_switches = {dpid for path in expected.values() for dpid in path}
+    expected_switches = {dpid for path in list(expected.values()) for dpid in path}
     time.sleep(settling_secs)
     collector_batch = 100 if args.distributed else 1
     collector = lab.start_collector(outdir, batch_size=collector_batch)
@@ -214,7 +216,7 @@ def main():
         for rate_index, rate in enumerate(rates, 1):
             if args.distributed:
                 for collection in ('samples', 'sflowpackets'):
-                    db[collection].remove({})
+                    db[collection].delete_many({})
             restart_sampling(net, rate)
             time.sleep(settling_secs)
             port_map = port_to_dpid_map(net)
@@ -222,26 +224,24 @@ def main():
                 raise RuntimeError('Missing ifIndex on the pilot path')
             recovery = os.path.join(outdir, 'ryu-recovery-%d' % rate_index)
             ryu = discover_topology(db, ryu, required_links, rate, recovery, settling_secs)
-            if args.distributed:
-                warm_paths(net, pairs, expected, db)
-                print '1/%d: warm-up confirmed %d paths before UDP traffic' % (rate, len(pairs))
+            warm_paths(net, pairs, expected, db)
+            print('1/%d: warm-up confirmed %d paths before UDP traffic' % (rate, len(pairs)))
             two, sflow = [], []
             for rep in range(1, args.reps + 1):
                 traffic = run(net, pairs, duration=args.window + args.traffic_margin,
                               elephant_mbps=args.elephant_mbps, stagger=args.stagger,
                               n_mice=9, outdir=outdir, seed=rep)
                 time.sleep(3)
-                dropped_before = dropped_datagrams() if args.distributed else 0
+                dropped_before = dropped_datagrams()
                 start = datetime.datetime.utcnow()
                 time.sleep(args.window)
                 end = datetime.datetime.utcnow()
                 if not traffic.running() or collector.poll() is not None:
                     raise RuntimeError('Traffic or collector ended during the measurement')
-                if args.distributed:
-                    dropped = dropped_datagrams() - dropped_before
-                    if dropped:
-                        raise RuntimeError('1/%d rep %d: sFlow socket dropped %d datagrams' %
-                                           (rate, rep, dropped))
+                dropped = dropped_datagrams() - dropped_before
+                if dropped:
+                    raise RuntimeError('1/%d rep %d: sFlow socket dropped %d datagrams' %
+                                       (rate, rep, dropped))
                 tick(db, strict=True)
                 links = list(db.link.find())
                 missing = missing_path_links(links, required_links)
@@ -253,9 +253,13 @@ def main():
                     raise RuntimeError('1/%d rep %d: flow tables did not verify all paths' %
                                        (rate, rep))
                 details = []
-                a, b, candidates = count_window(db, pairs, start, end, port_map,
-                                               links, expected, details)
-                paths.write(json.dumps(dict(rate=rate, repetition=rep, flows=details)) + '\n')
+                a, b, candidates, sample_rates = count_window(
+                    db, pairs, start, end, port_map, links, expected, details)
+                if sample_rates and sample_rates != {rate}:
+                    raise RuntimeError('Expected 1/%d samples, observed mean skip counts %s' %
+                                       (rate, sorted(sample_rates)))
+                paths.write(json.dumps(dict(rate=rate, repetition=rep, flows=details,
+                                            sample_rates=sorted(sample_rates))) + '\n')
                 paths.flush()
                 two.append(a)
                 sflow.append(b)

@@ -7,13 +7,14 @@ import subprocess
 import sys
 import platform
 import time
-import urllib2
+import urllib.request, urllib.error, urllib.parse
 
 CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT = os.path.join(os.path.dirname(CODE), 'results', 'runs')
-RYU_CMD = ['ryu-manager', '--observe-links',
-           os.path.join(CODE, 'controller', 'simple_switch_luis.py'),
-           'ryu.app.ofctl_rest', 'ryu.app.rest_topology']
+CONTROLLER_CMD = [sys.executable, '-u',
+                  os.path.join(CODE, 'controller', 'start_controller.py'),
+                  '--observe-links', '--ofp-listen-host', '127.0.0.1',
+                  '--ofp-tcp-listen-port', '6653']
 
 
 def output_dir(path):
@@ -59,18 +60,18 @@ def process(command, log):
     return proc
 
 
-def start_ryu(outdir):
-    proc = process(RYU_CMD, os.path.join(outdir, 'ryu.log'))
+def start_controller(outdir):
+    proc = process(CONTROLLER_CMD, os.path.join(outdir, 'controller.log'))
     url = 'http://127.0.0.1:8080/v1.0/topology/switches'
     for _ in range(30):
         if proc.poll() is not None:
             break
         try:
-            urllib2.urlopen(url, timeout=1).close()
+            urllib.request.urlopen(url, timeout=1).close()
             return proc
-        except (IOError, urllib2.URLError):
+        except (IOError, urllib.error.URLError):
             time.sleep(1)
-    raise RuntimeError('Ryu REST unavailable; see ryu.log')
+    raise RuntimeError('OS-Ken API unavailable; see controller.log')
 
 
 def start_collector(outdir, batch_size=1):

@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # identifier.py — SDEFIX Elephant Flow Identifier (reimplementation).
 #
@@ -18,7 +18,7 @@ from pymongo import MongoClient
 
 
 def load_rules(db):
-    return [dict((k, v) for k, v in r.iteritems() if not k.startswith('_'))
+    return [dict((k, v) for k, v in r.items() if not k.startswith('_'))
             for r in db.rules.find()]
 
 
@@ -96,7 +96,7 @@ def order_path(db, dpids):
     if len(nodes) <= 1:
         return sorted(nodes)
     ends = sorted(n for n in nodes if len(neighbors[n]) == 1)
-    if len(ends) != 2 or any(len(ports) > 2 for ports in neighbors.values()):
+    if len(ends) != 2 or any(len(ports) > 2 for ports in list(neighbors.values())):
         return []
     path = [ends[0]]
     while True:
@@ -131,7 +131,7 @@ def forwarding_path(links, flowtable, source, destination, flow):
                 continue
             match = normalized_match(rule)
             if any(not packet_matches(key, value, packet)
-                   for key, value in match.items()):
+                   for key, value in list(match.items())):
                 continue
             candidates.append(rule)
         if not candidates:
@@ -161,12 +161,12 @@ def normalized_match(rule):
     addresses are unused in the recovered learning rules and BAP template.
     """
     wildcard = (0, '0', '0.0.0.0', '0.0.0.0/0', '00:00:00:00:00:00')
-    return {key: value for key, value in (rule.get('match') or {}).items()
+    return {key: value for key, value in list((rule.get('match') or {}).items())
             if value not in wildcard}
 
 
 def topology_port(value):
-    return int(value, 16) if isinstance(value, basestring) else int(value)
+    return int(value, 16) if isinstance(value, str) else int(value)
 
 
 def number(value):
@@ -202,7 +202,7 @@ def merge_flows(rows):
             merged[key]['count'] += row['count']
             merged[key]['path_sample_count'] = max(merged[key]['path_sample_count'],
                                                    row['count'])
-    return merged.values()
+    return list(merged.values())
 
 
 def identify(db, args):
@@ -216,7 +216,7 @@ def identify(db, args):
     out = []
     for rule in load_rules(db):
         matches = []
-        rows = db.samples.aggregate(sample_pipeline(rule, start, end)).get('result', [])
+        rows = list(db.samples.aggregate(sample_pipeline(rule, start, end)))
         for row in merge_flows(rows):
             sid = {'srcIP': row['srcIP'], 'dstIP': row['dstIP'],
                    'inputPort': row['inputPort'], 'outputPort': row['outputPort']}
@@ -271,7 +271,7 @@ def save_snapshot(db, result):
                 'inputPort': m.get('inputPort', ''),
                 'count': m['count'],
                 'path': [int(d) for d in m['path']]})
-    db.snapshot.insert(snap)
+    db.snapshot.insert_one(snap)
     return snap
 
 
@@ -287,10 +287,10 @@ def main():
     db = MongoClient('mongodb://127.0.0.1:27017').sdefix
     result = identify(db, args)
     if args.xml:
-        print to_xml(result)
+        print(to_xml(result))
     else:
         import json
-        print json.dumps(result, indent=2, default=str)
+        print(json.dumps(result, indent=2, default=str))
 
 
 if __name__ == '__main__':

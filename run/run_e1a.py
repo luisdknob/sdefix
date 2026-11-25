@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Compare MongoDB indexes on one frozen sample collection and query window."""
 import argparse
@@ -34,7 +34,7 @@ def stats(values):
 
 
 def inflate(db, target):
-    count = db.samples.count()
+    count = db.samples.count_documents({})
     if target <= count:
         return
     base = list(db.samples.find().limit(2000))
@@ -45,7 +45,7 @@ def inflate(db, target):
             sample.pop('_id')
             sample.update(dstIP='11.0.0.1', srcIP='12.0.0.1')
             batch.append(sample)
-        db.samples.insert(batch)
+        db.samples.insert_many(batch)
 
 
 def main():
@@ -68,17 +68,17 @@ def main():
     setLogLevel('error')
     db = MongoClient('mongodb://127.0.0.1:27017').sdefix
     for collection in ('samples', 'sflowpackets', 'rules', 'flowtable', 'switch', 'link'):
-        db[collection].remove({})
+        db[collection].delete_many({})
 
-    lab.start_ryu(outdir)
+    lab.start_controller(outdir)
     net = Mininet(topo=IXPTopo('small-ixp', args.hosts_per_edge),
                   switch=OVSSwitch, controller=RemoteController)
     atexit.register(net.stop)
     net.start()
     configure_sflow(net, sampling=args.sampling)
     time.sleep(12)
-    src = sorted(h for h in net.hosts if h.name.startswith('h101'))
-    dst = sorted(h for h in net.hosts if h.name.startswith('h104'))
+    src = sorted((h for h in net.hosts if h.name.startswith('h101')), key=lambda h: h.name)
+    dst = sorted((h for h in net.hosts if h.name.startswith('h104')), key=lambda h: h.name)
     collector = lab.start_collector(outdir)
     args.start = datetime.datetime.utcnow()
     wait(run(net, list(zip(src, dst)), duration=args.traffic_secs,
@@ -89,7 +89,7 @@ def main():
     lab.stop_process(collector)
     args.end = datetime.datetime.utcnow()
     tick(db, strict=True)
-    captured = db.samples.count()
+    captured = db.samples.count_documents({})
     if not captured:
         raise RuntimeError('No sFlow samples captured')
     inflate(db, args.inflate)
@@ -100,7 +100,7 @@ def main():
         rules.append({'dstIP': '10.99.0.%d' % i, 'sampleType': 'FLOWSAMPLE',
                       'UDPDstPort': '5001'})
     with open(os.path.join(outdir, 'e1a-config.json'), 'w') as stream:
-        json.dump(dict(vars(args), captured=captured, documents=db.samples.count()),
+        json.dump(dict(vars(args), captured=captured, documents=db.samples.count_documents({})),
                   stream, indent=2, default=str)
 
     variants = {'index': [('with-index', INDEX)], 'noindex': [('no-index', [])],
@@ -116,15 +116,16 @@ def main():
         for name, keys in series:
             db.samples.drop_indexes()
             if keys:
-                db.samples.ensure_index(keys)
+                db.samples.create_index(keys)
             pipeline = identifier.sample_pipeline(rules[0], args.start, args.end)
-            plan = db.command('aggregate', 'samples', pipeline=pipeline, explain=True)
+            plan = db.command('explain', {'aggregate': 'samples', 'pipeline': pipeline,
+                                          'cursor': {}})
             with open(os.path.join(outdir, 'e1a-%s-plan.json' % name), 'w') as stream:
                 json.dump(plan, stream, indent=2, default=str)
             with open(os.path.join(outdir, 'e1a-%s.csv' % name), 'w') as summary:
                 for size in sizes:
-                    db.rules.remove({})
-                    db.rules.insert([dict(rule) for rule in rules[:size]])
+                    db.rules.delete_many({})
+                    db.rules.insert_many([dict(rule) for rule in rules[:size]])
                     values = []
                     for rep in range(1, args.reps + 1):
                         start = time.time()

@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Measure per-switch traffic peaks with verified UDP delivery and BAP paths."""
 import argparse
@@ -88,7 +88,7 @@ def main(argv=None):
     setLogLevel('error')
     db = MongoClient('mongodb://127.0.0.1:27017').sdefix
 
-    lab.start_ryu(outdir)
+    lab.start_controller(outdir)
     net = Mininet(topo=IXPTopo(args.preset, args.hosts_per_edge),
                   switch=OVSSwitch, controller=RemoteController)
     atexit.register(net.stop)
@@ -116,7 +116,7 @@ def main(argv=None):
             flow = lab.host_flow(src, dst)
             flow['path'] = old[(src.IP(), dst.IP())]
             flows.append(flow)
-        snapshot = db.snapshot.insert({'ts': datetime.datetime.utcnow(), 'flows': flows})
+        snapshot = db.snapshot.insert_one({'ts': datetime.datetime.utcnow(), 'flows': flows}).inserted_id
         plan = recommend.run_bap(db, snapshot_id=str(snapshot), dry_run=True)
         expected = {}
         for rec in plan['recommendations']:

@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Verify capture, classification, forwarding and historical XML fields."""
 import argparse
@@ -27,8 +27,8 @@ def main():
     outdir = lab.output_dir(args.outdir)
     db = MongoClient('mongodb://127.0.0.1:27017').sdefix
     for collection in ('samples', 'sflowpackets', 'rules'):
-        db[collection].remove({})
-    lab.start_ryu(outdir)
+        db[collection].delete_many({})
+    lab.start_controller(outdir)
     net = Mininet(topo=IXPTopo('small-ixp', 1, triangle=False),
                   switch=OVSSwitch, controller=RemoteController)
     atexit.register(net.stop)
@@ -39,7 +39,7 @@ def main():
     pairs = [(src, dst)]
     if net.ping([src, dst]) != 0:
         raise RuntimeError('Baseline connectivity failed')
-    db.rules.insert({'dstIP': dst.IP(), 'sampleType': 'FLOWSAMPLE',
+    db.rules.insert_one({'dstIP': dst.IP(), 'sampleType': 'FLOWSAMPLE',
                      'UDPDstPort': '5001'})
     collector = lab.start_collector(outdir)
     wait(run(net, pairs, duration=20, n_mice=2, outdir=outdir))
@@ -57,7 +57,7 @@ def main():
     xml = identifier.to_xml(result)
     with open(os.path.join(outdir, 'flows.xml'), 'wb') as stream:
         stream.write(xml)
-    print xml
+    print(xml)
 
     lab.mark_complete(outdir)
 

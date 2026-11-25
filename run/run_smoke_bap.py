@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Verify application of a BAP plan and UDP delivery in a small ISCC pilot."""
 import sys

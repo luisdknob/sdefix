@@ -1,14 +1,6 @@
-*.pyc
 __pycache__/
-*.log
-/tmp/
+*.pyc
+/.venv/
+/.tools/
 /results/runs/
-/packages/
 /ui/data/
-/scripts/deps-era/*.tgz
-/scripts/deps-era/sflowtool.sha256
-/scripts/deps-era/sflowtool-*.tar.gz
-/scripts/deps-era/mininet-*.tar.gz
-/scripts/deps-era/ryu-*.tar.gz
-/scripts/deps-era/networkx-*.tar.gz
-/scripts/deps-era/decorator-*.tar.gz

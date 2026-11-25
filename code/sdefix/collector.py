@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # collector.py — SDEFIX sFlow Collector (reimplementation).
 # Runs sflowtool listening on 6343 and stores samples into MongoDB:
@@ -52,6 +52,7 @@ def to_sample(fields, raw):
         'outputPort': fields.get('outputPort', ''),
         'ipProtocol': fields.get('IPProtocol', ''),
         'sampledPacketSize': fields.get('sampledPacketSize', ''),
+        'meanSkipCount': fields.get('meanSkipCount', ''),
         'ts': datetime.datetime.utcnow(),
         'raw': raw,
     }
@@ -69,10 +70,10 @@ def main():
     if args.batch_size < 1:
         parser.error('batch size must be positive')
     db = MongoClient(MONGO).sdefix
-    db.samples.ensure_index(
+    db.samples.create_index(
         [('srcIP', 1), ('dstIP', 1), ('inputPort', 1), ('outputPort', 1)])
-    print 'collector: listening for sFlow on udp/%d...' % SFLOW_PORT
-    proc = subprocess.Popen(LISTEN_CMD, stdout=subprocess.PIPE)
+    print('collector: listening for sFlow on udp/%d...' % SFLOW_PORT)
+    proc = subprocess.Popen(LISTEN_CMD, stdout=subprocess.PIPE, text=True)
     block = []
     dg_fields = {}   # datagram header fields (agentSubId, agent, ...)
     raw_batch, sample_batch = [], []
@@ -80,8 +81,8 @@ def main():
 
     def flush():
         if raw_batch:
-            db.sflowpackets.insert(raw_batch)
-            db.samples.insert(sample_batch)
+            db.sflowpackets.insert_many(raw_batch)
+            db.samples.insert_many(sample_batch)
             del raw_batch[:]
             del sample_batch[:]
 
@@ -103,7 +104,7 @@ def main():
                 # datagram-level fields (e.g. agentSubId) identify the
                 # source bridge and are outside the sample block (sflowtool
                 # 3.36 format) — merge them into the sample fields.
-                for k, v in dg_fields.iteritems():
+                for k, v in dg_fields.items():
                     fields.setdefault(k, v)
                 if fields.get('sampleType') == 'FLOWSAMPLE':
                     raw_batch.append({'raw': raw, 'ts': datetime.datetime.utcnow()})
