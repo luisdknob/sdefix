@@ -1,0 +1,6 @@
+Snapshot Load|Template Execution|Rules Installation 
+22,8 ms|69,8 ms|4,04 sec
+3,6 ms|9,7 ms|308 ms
+		
+100 Repetições
+95 % de Intervalo de Confiança

@@ -1,0 +1,4 @@
+SDEFIX reproduction code is distributed under the Apache License, Version 2.0.
+The recovered controller retains its original copyright and Apache 2.0 notice.
+The measurement files in results/original/ are provided as research artifacts
+and are outside the scope of the code license.

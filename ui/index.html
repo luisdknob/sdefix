@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<!-- SDEFIX reproduction — minimal topology/snapshot viewer.
+     This reconstruction uses a dependency-free static viewer.
+     Serve with: python -m SimpleHTTPServer 8000 (era) or python3 -m
+     http.server 8000, from the ui/ directory. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>SDEFIX — topology and elephant flow snapshots</title>
+<style>
+body { font-family: Helvetica, Arial, sans-serif; margin: 2em; background: #fafafa; }
+h1 { font-size: 1.3em; }
+#left { float: left; width: 620px; }
+#right { margin-left: 640px; }
+.node circle { fill: #ddd; stroke: #333; stroke-width: 1.5px; }
+.node.core circle { fill: #bbb; }
+.node text { font-size: 11px; text-anchor: middle; }
+.link line { stroke: #999; stroke-width: 1.5px; }
+.link.hl line { stroke: #c0392b; stroke-width: 3.5px; }
+.node.hl circle { fill: #e74c3c; }
+#flows { list-style: none; padding: 0; }
+#flows li { padding: 6px 8px; margin: 4px 0; background: #fff;
+            border: 1px solid #ddd; cursor: pointer; font-size: 12px; }
+#flows li:hover { background: #f5e6e3; }
+#flows li.active { background: #f2d7d5; }
+path { stroke-dasharray: 5,3; }
+</style>
+</head>
+<body>
+<h1>SDEFIX — minimal topology and elephant flow snapshots</h1>
+<div id="left"><svg id="topo" width="600" height="420"></svg></div>
+<div id="right">
+  <p>Click an identified elephant flow to highlight its path
+     (recovered output format: <code>elephantflows</code>):</p>
+  <ul id="flows"><li>loading…</li></ul>
+</div>
+<script>
+var topo, snap, pos = {};
+
+function fetchJSON(url, cb) {
+  var x = new XMLHttpRequest();
+  x.open('GET', url, true);
+  x.onreadystatechange = function () {
+    if (x.readyState !== 4) return;
+    if (x.status !== 200) {
+      document.querySelector('#flows li').textContent =
+        'Unable to load ' + url + '. Export a snapshot and serve the ui directory over HTTP.';
+      return;
+    }
+    cb(JSON.parse(x.responseText));
+  };
+  x.send(null);
+}
+
+function layout() {
+  // radial layout: core triangle in the middle, edges around it
+  var cx = 300, cy = 210, coreR = 90, edgeR = 170;
+  var cores = topo.nodes.filter(function (n) { return n.core; });
+  var edges = topo.nodes.filter(function (n) { return !n.core; });
+  cores.forEach(function (n, i) {
+    var a = -Math.PI / 2 + i * 2 * Math.PI / cores.length;
+    pos[n.dpid] = [cx + coreR * Math.cos(a), cy + coreR * Math.sin(a)];
+  });
+  edges.forEach(function (n, i) {
+    var a = -Math.PI / 2 + i * 2 * Math.PI / edges.length;
+    pos[n.dpid] = [cx + edgeR * Math.cos(a), cy + edgeR * Math.sin(a)];
+  });
+}
+
+function draw(pathSet) {
+  var svg = document.getElementById('topo');
+  svg.innerHTML = '';
+  var NS = 'http://www.w3.org/2000/svg';
+  topo.links.forEach(function (l) {
+    var g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', 'link' +
+      (pathSet && pathSet.has(l.src) && pathSet.has(l.dst) &&
+       onPath(pathSet, l) ? ' hl' : ''));
+    var line = document.createElementNS(NS, 'line');
+    line.setAttribute('x1', pos[l.src][0]); line.setAttribute('y1', pos[l.src][1]);
+    line.setAttribute('x2', pos[l.dst][0]); line.setAttribute('y2', pos[l.dst][1]);
+    g.appendChild(line); svg.appendChild(g);
+  });
+  topo.nodes.forEach(function (n) {
+    var g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', 'node ' + (n.core ? 'core' : '') +
+      (pathSet && pathSet.has(n.dpid) ? ' hl' : ''));
+    g.setAttribute('transform',
+      'translate(' + pos[n.dpid][0] + ',' + pos[n.dpid][1] + ')');
+    var c = document.createElementNS(NS, 'circle');
+    c.setAttribute('r', 16);
+    var t = document.createElementNS(NS, 'text');
+    t.setAttribute('dy', 4);
+    t.textContent = n.dpid.slice(-3);
+    g.appendChild(c); g.appendChild(t); svg.appendChild(g);
+  });
+}
+
+function onPath(pathSet, link) {
+  // consecutive path members (path is ordered in the snapshot)
+  return currentPath.some(function (d, i) {
+    if (i === 0) return false;
+    var a = currentPath[i - 1], b = currentPath[i];
+    return (a === link.src && b === link.dst) ||
+           (a === link.dst && b === link.src);
+  });
+}
+
+var currentPath = [];
+
+function showFlows() {
+  var ul = document.getElementById('flows');
+  ul.innerHTML = '';
+  if (!snap.flows.length) {
+    ul.innerHTML = '<li>no identified elephant flows in the latest snapshot</li>';
+    return;
+  }
+  snap.flows.forEach(function (f) {
+    var li = document.createElement('li');
+    li.textContent = f.srcIP + ' → ' + f.dstIP;
+    if (f.count != null) li.textContent += ' (' + f.count + ' samples)';
+    li.onclick = function () {
+      document.querySelectorAll('#flows li').forEach(function (e) {
+        e.className = ''; });
+      li.className = 'active';
+      currentPath = f.path;
+      draw(new Set(f.path));
+    };
+    ul.appendChild(li);
+  });
+}
+
+fetchJSON('data/topology.json', function (t) {
+  topo = t; layout(); draw(null);
+  fetchJSON('data/snapshot.json', function (s) {
+    snap = s; showFlows();
+  });
+});
+</script>
+</body>
+</html>
