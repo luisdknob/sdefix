@@ -1,6 +1,6 @@
-# SDEFIX — NOMS 2016 and ISCC 2017 reproduction artifacts
+# SDEFIX — Elephant flow detection and mitigation in SDN-based IXPs
 
-This repository preserves measurement files and a recovered controller from two studies of elephant flows at software-defined Internet exchange points. It also contains reconstructed Mininet experiments for identification and mitigation.
+SDEFIX uses sFlow sampling and an OpenFlow controller to identify large traffic flows at software-defined Internet exchange points. This repository provides the archived measurements, recovered controller, and reconstructed Mininet experiments for the NOMS 2016 and ISCC 2017 papers.
 
 - *SDEFIX — Identifying Elephant Flows in SDN-Based IXP Networks*, IEEE/IFIP NOMS 2016. [Paper](https://doi.org/10.1109/NOMS.2016.7502792)
 - *Mitigating Elephant Flows in SDN-Based IXP Networks*, IEEE ISCC 2017. [Paper](https://doi.org/10.1109/ISCC.2017.8024712)
@@ -20,7 +20,7 @@ The [runbook](RUNBOOK.md) gives the setup, commands, and settings for both paper
 
 The reconstructed [snapshot viewer](RUNBOOK.md#6-view-a-snapshot) draws the network topology and highlights elephant-flow paths.
 
-The `os-ken` branch provides a Python 3 port for Debian 13 with its own tutorial and validation commands.
+The `main` branch uses the Ryu/Python 2 stack from the paper era. The `os-ken` branch provides a Python 3 port for Debian 13 with its own tutorial and validation commands.
 
 ## License
 
