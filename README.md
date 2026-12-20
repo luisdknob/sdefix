@@ -5,6 +5,8 @@ SDEFIX uses sFlow sampling and an OpenFlow controller to identify large traffic 
 - *SDEFIX — Identifying Elephant Flows in SDN-Based IXP Networks*, IEEE/IFIP NOMS 2016. [Paper](https://doi.org/10.1109/NOMS.2016.7502792)
 - *Mitigating Elephant Flows in SDN-Based IXP Networks*, IEEE ISCC 2017. [Paper](https://doi.org/10.1109/ISCC.2017.8024712)
 
+[Project page and reproduction guide](https://luisdknob.github.io/projects/OS-AI/sdefix/).
+
 ## Release note
 
 > [!NOTE]
